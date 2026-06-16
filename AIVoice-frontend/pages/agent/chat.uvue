@@ -1,0 +1,193 @@
+<template>
+	<view class="agent-chat-page"
+		:class="[showMenu ? 'agent-chat-page-show-menu' : '', `ui-theme-${uiTheme}`]"
+		:style="{transform: `translateX(${translateX}px)`}"
+		@touchstart="touchStart" @touchmove="touchMove" @touchend="touchEnd" @touchcancel="touchEnd">
+		<uni-ai-menu @close-menu="closeMenu"></uni-ai-menu>
+		<uni-ai-chat :show-menu="showMenu" :translate-x="translateX"
+			@change-menu="changeMenu" @close-menu="closeMenu"></uni-ai-chat>
+		<!-- 用于非 Android 端测量文字宽度（uni-ai-x 内部使用） -->
+		<!-- #ifndef APP-ANDROID -->
+		<view class="hidden" style="flex-direction: row;width: 1000%;height: 0;">
+			<text v-for="item in measureTextWidthInfos" :key="item.id" :id="item.id"
+				:style="{fontSize: item.fontSize + 'px'}">{{item.text}}</text>
+		</view>
+		<!-- #endif -->
+		<!-- proxy-web：uni-ai-x 在非 Android / 非小程序端使用此 webview 做 Markdown 子线程解析 -->
+		<!-- #ifndef MP-WEIXIN -->
+		<web-view class="hidden" id="proxy-web"
+			src="/uni_modules/uni-ai-x/static/proxy-web/proxy-web.html"
+			@message="proxyWebMsg"></web-view>
+		<!-- #endif -->
+	</view>
+</template>
+
+<script lang="uts" setup>
+	/**
+	 * Agent 对话页（视图层）
+	 *
+	 * 视图职责：仅做布局组合 + uni-ai-x 必要的 bootstrap（Markdown 引擎初始化、proxy-web 桥接、文本宽度测量）。
+	 * 业务接入：uni-ai-x 的请求逻辑由 modules/agent 注册的 CustomProviderAdapter 接管，本页面无需感知。
+	 */
+	import uniAiMenu from '@/uni_modules/uni-ai-x/components/uni-ai-menu.uvue'
+	import uniAiChat from '@/uni_modules/uni-ai-x/components/uni-ai-chat.uvue'
+	import proxyWeb from '@/uni_modules/uni-ai-x/sdk/proxy-web.uts'
+	import { uiTheme } from '@/uni_modules/uni-ai-x/sdk'
+	import utils from '@/uni_modules/uni-ai-x/sdk/utils.uts'
+	import { md2json, initCmark } from '@/uni_modules/uni-cmark'
+
+	// ===== Markdown 解析引擎初始化（uni-cmark / WASM 预热）=====
+	const initMarkdownEngine = async () : Promise<void> => {
+		try {
+			await initCmark()
+			// 预热一次解析路径（uni-ai-x demo 同款做法）
+			md2json('| a | b |\n|---|---|\n| 1 | 2 |\n')
+		} catch (error) {
+			console.error('initCmark 失败:', error)
+		}
+	}
+	setTimeout(() => { initMarkdownEngine() }, 0)
+
+	// ===== 抽屉菜单与手势 =====
+	const startX = ref<number>(0)
+	const translateX = ref<number>(-260)
+	const isDragging = ref<boolean>(false)
+	const isMoveing = ref<boolean>(false)
+	const showMenu = ref<boolean>(false)
+
+	const setMenu = (show : boolean) => {
+		showMenu.value = show
+		translateX.value = show ? 0 : -260
+	}
+	const changeMenu = () => { setMenu(!showMenu.value) }
+	const closeMenu = () => {
+		if (isMoveing.value) return
+		setMenu(false)
+	}
+
+	const touchStart = (event : TouchEvent) => {
+		startX.value = event.touches[0].pageX
+	}
+	const touchMove = (event : TouchEvent) => {
+		if (!isDragging.value) return
+		isMoveing.value = true
+		const currentX = event.touches[0].pageX
+		const diffX = currentX - startX.value
+		let newTranslateX = showMenu.value ? diffX : -260 + diffX
+		if (newTranslateX > 0) newTranslateX = 0
+		if (newTranslateX < -260) newTranslateX = -260
+		translateX.value = newTranslateX
+	}
+	const touchEnd = () => {
+		nextTick(() => { isMoveing.value = false })
+		if (!isDragging.value) return
+		isDragging.value = false
+		setMenu(translateX.value > -130)
+	}
+
+	// ===== proxy-web 桥接（非 Android、非 MP-WEIXIN 平台用 webview 做 Markdown 异步解析）=====
+	const proxyWebMsg = (e : UniWebViewMessageEvent) => {
+		proxyWeb.onWebMsg(e)
+	}
+
+	// ===== 文字宽度测量（uni-ai-x 内部 utils.measureTextWidth 注入实现）=====
+	type MeasureTextWidthInfo = {
+		id : string,
+		text : string,
+		fontSize ?: number
+	}
+	// #ifndef APP-ANDROID
+	const proxy = getCurrentInstance()?.proxy
+	const measureTextWidthInfos = ref<MeasureTextWidthInfo[]>([])
+	utils.measureTextWidth = async (text : string, fontSize ?: number) => {
+		const fs : number = fontSize ?? 16
+		const id = `measure-text-width-${measureTextWidthInfos.value.length}`
+		measureTextWidthInfos.value.push({ id, text, fontSize: fs })
+		return new Promise((resolve) => {
+			setTimeout(() => {
+				uni.createSelectorQuery().in(proxy).select(`#${id}`)
+					.boundingClientRect().exec((ret) => {
+						resolve(ret.length == 0 ? 0 : ret[0]?.width ?? 0)
+						measureTextWidthInfos.value = measureTextWidthInfos.value.filter((item) => item.id != id)
+					})
+			}, 1000)
+		})
+	}
+	// #endif
+
+	onMounted(() => {
+		// #ifdef WEB
+		window.addEventListener('resize', () => {
+			setMenu(window.innerWidth > 960)
+		})
+		const proxyWebContext = document.getElementById('proxy-web')
+		// #endif
+		// #ifndef WEB || MP-WEIXIN
+		const proxyWebContext = uni.createWebviewContext('proxy-web')
+		// #endif
+		// #ifndef MP-WEIXIN
+		proxyWeb.init(proxyWebContext!)
+		// #endif
+	})
+</script>
+
+<style lang="scss">
+	@import '@/uni_modules/uni-ai-x/static/css/variables.scss';
+
+	.web-view {
+		width: 100%;
+		flex: 1;
+	}
+
+	.agent-chat-page {
+		position: fixed;
+		// #ifdef H5
+		width: calc(100% + 260px);
+		// #endif
+		transform: translateX(-260px);
+		height: 100%;
+		flex-direction: row;
+		background-color: var(--bg-primary);
+		transition: transform 0.3s;
+	}
+
+	.agent-chat-page-show-menu {
+		transform: translateX(0) !important;
+	}
+
+	/* uni-ai-msg-table 单层 class 适配（蒸汽模式要求） */
+	.uni-ai-msg-table-uni-table {
+		background-color: var(--uni-table-bg-color) !important;
+	}
+
+	.uni-ai-msg-table-uni-table-th,
+	.uni-ai-msg-table-uni-table-td,
+	.uni-ai-msg-table-table--border {
+		border: 1px solid var(--uni-table-border-color) !important;
+	}
+
+	.uni-ai-msg-table-uni-table-text {
+		color: var(--uni-table-color) !important;
+	}
+
+	/* #ifdef H5 */
+	@media screen and (min-device-width: 960px) {
+		.agent-chat-page {
+			transition: transform 0.3s, width 0.3s;
+		}
+
+		.agent-chat-page-show-menu {
+			width: 100%;
+		}
+	}
+
+	/* #endif */
+	.hidden {
+		position: fixed;
+		top: -1100px;
+		right: 0;
+		width: 100%;
+		height: 400px;
+		z-index: 100;
+	}
+</style>

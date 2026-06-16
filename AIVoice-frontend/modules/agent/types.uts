@@ -1,0 +1,18 @@
+/**
+ * Agent 模块本地类型。
+ *
+ * 与 uni-ai-x 自身的类型解耦：本文件只定义业务侧概念。
+ * uni-ai-x 的 SDK 类型（CustomProviderAdapter / RequestAiCoMessage / Chunk）按需在使用处直接引用。
+ */
+
+/**
+ * AIVoice 自定义 provider 在 uni-ai-x llmModelMap 中的 key。
+ * 同时也是 registerCustomProvider 时使用的 name。
+ */
+export const PROVIDER_NAME : string = 'aivoice'
+
+/**
+ * 默认模型标识，传给后端的 ChatRequest.model。
+ * 后端约定：传 "openclaw" 即走默认 LLM；如未来切换上游可改为更具体的名称。
+ */
+export const DEFAULT_MODEL : string = 'openclaw'

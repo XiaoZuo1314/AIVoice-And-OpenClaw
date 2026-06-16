@@ -1,0 +1,13 @@
+import App from './App.uvue'
+
+// 注入 AIVoice 后端到 uni-ai-x（注册自定义 Provider 适配器）
+// 必须早于任何页面渲染，故放在 createApp 之前
+import '@/modules/agent'
+
+import { createSSRApp } from 'vue'
+export function createApp() {
+	const app = createSSRApp(App)
+	return {
+		app
+	}
+}

@@ -1,0 +1,55 @@
+import { reactive } from 'vue';
+import { LLMModel, Provider, DefaultLLM, Userinfo } from '@/uni_modules/uni-ai-x/types.uts';
+
+/**
+ * 本项目对 uni-ai-x 配置文件的定制说明
+ * --------------------------------------------------------------
+ * 1. 移除了原 demo 内置的 `qiniu` / `bailian` 两个 provider。
+ *    它们依赖 unicloud 的 uni-ai-x-co 取临时 token，本项目不接 unicloud。
+ * 2. 改为只暴露一个 `aivoice` provider，模型名 `openclaw`。
+ *    其请求逻辑通过 SDK 提供的 CustomProviderAdapter 扩展点接管，
+ *    具体注册见 `modules/agent/index.uts`，请求实现见 `modules/agent/aiVoiceProvider.uts`，
+ *    底层 SSE 调用见 `services/agentService.uts`。
+ * 3. 由于 aivoice 走自定义适配器，本文件里的 baseURL / getToken 不会被使用，
+ *    保留空实现是为了满足 Provider 类型契约。
+ */
+
+// 1. 左侧菜单底部头像信息（本期不接登录态，留空）
+export const currentUser : Userinfo = reactive<Userinfo>({})
+
+// 2. 点击左侧菜单底部头像后跳转的页面（本期未实现用户中心，留空字符串）
+export const userCenterPage : string = ''
+
+// 3. 配置大语言模型
+const llmModelMap = new Map<string, Provider>([
+	[
+		'aivoice', {
+			models: [
+				{ name: 'openclaw' }
+			] as LLMModel[],
+			description: 'AIVoice 后端 (Spring Boot → OpenClaw → LLM)',
+			baseURL: '',
+			async getToken() : Promise<string> {
+				// 自定义适配器接管，永不会被调用到
+				return ''
+			}
+		}
+	]
+])
+
+const providerNameList : string[] = []
+llmModelMap.forEach((_, key : string) => {
+	providerNameList.push(key)
+})
+
+if (providerNameList.length < 1) {
+	throw new Error('至少需要配置一个大语言模型提供商')
+}
+
+const defaultLLM : DefaultLLM = {
+	provider: providerNameList[0]!,
+	model: llmModelMap.get(providerNameList[0])?.models?.[0].name!
+}
+
+export default llmModelMap
+export { llmModelMap, type LLMModel, providerNameList, defaultLLM }

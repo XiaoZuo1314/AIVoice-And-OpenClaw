@@ -1,0 +1,62 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Local secrets (DB credentials etc.) — never commit ###
+.env
+**/.env
+# Spring Boot 本地配置：放真实密码/token，仅团队成员本机有；模板 *.example 不忽略
+application-local.yaml
+application-local.yml
+**/application-local.yaml
+**/application-local.yml
+# 部署用真实环境变量文件（保留 *.example 模板）
+deploy/release.env
+deploy/server/env.sh
+deploy/bridge/env.ps1
+
+### Build & runtime artifacts — never commit ###
+# 部署目录中的可执行包（由 deploy/package.sh / package.ps1 现场生成）
+deploy/**/*.jar
+deploy/**/*.zip
+deploy/artifacts/
+# 临时 / 调试产物
+.tmp/
+response.bin
+*.log
+
+### Cursor / Claude / Skill Manager ###
+# .agents/ 与 .claude/ 是从外部 skill 仓库按 skills-lock.json 重建的副本，
+# 团队成员 clone 后用本地工具自动重建即可，不入库历史。
+.agents/
+.claude/

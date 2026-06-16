@@ -1,0 +1,44 @@
+package com.cloudzao.aivoice.relay.gateway;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * OpenAI 兼容流式 chunk（Gateway SSE）。
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record GatewayStreamChunk(
+        String id,
+        String model,
+        List<DeltaChoice> choices
+) {
+
+    public Optional<String> firstDeltaContent() {
+        if (choices == null || choices.isEmpty()) {
+            return Optional.empty();
+        }
+        DeltaChoice first = choices.get(0);
+        if (first == null || first.delta() == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(first.delta().content());
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DeltaChoice(
+            Integer index,
+            Delta delta,
+            @JsonProperty("finish_reason") String finishReason
+    ) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Delta(
+            String role,
+            String content
+    ) {
+    }
+}

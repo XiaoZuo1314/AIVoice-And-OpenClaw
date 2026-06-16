@@ -1,0 +1,137 @@
+spring:
+  application:
+    name: AIVoice
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  datasource:
+    url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DB:aivoice}
+    username: ${PG_USER:aivoice}
+    # 敏感：仅由 application-local.yaml / 环境变量 / 部署脚本注入，仓库里不留真值
+    password: ${PG_PASSWORD}
+  # 数据库 schema 由运维人工执行 deploy/postgres/schema.sql；应用启动不做迁移
+  sql:
+    init:
+      mode: never
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  # 注册自定义 TypeHandler：MyBatis 默认不识别 java.util.UUID，PG uuid 列必须走这个
+  type-handlers-package: com.cloudzao.aivoice.user.typehandler
+
+server:
+  port: ${SERVER_PORT:8080}
+  # Nginx / 宝塔反代时识别 X-Forwarded-*，Swagger 与日志中的 URL 与浏览器一致
+  forward-headers-strategy: framework
+  error:
+    include-stacktrace: never
+
+openclaw:
+  # 云上部署必须为 relay（经用户本机 Bridge）；本机直连 Gateway 调试时设 OPENCLAW_TRANSPORT=http
+  transport: ${OPENCLAW_TRANSPORT:relay}
+  base-url: ${OPENCLAW_GATEWAY_URL:http://127.0.0.1:18789}
+  # 敏感：transport=http 直连 Gateway 时必填；transport=relay 走 Bridge 时该值不会被使用
+  token: ${OPENCLAW_GATEWAY_TOKEN:}
+  default-model: ${OPENCLAW_DEFAULT_MODEL:openclaw}
+  endpoint:
+    chat: /v1/chat/completions
+    models: /v1/models
+  timeout:
+    connect: 5s
+    read: 120s
+
+aivoice:
+  cors:
+    enabled: ${AIVOICE_CORS_ENABLED:true}
+    path-pattern: /api/**
+    allowed-origin-patterns:
+      # 本地开发：localhost / 127.0.0.1 任意端口
+      - http://localhost:[*]
+      - http://127.0.0.1:[*]
+      - https://localhost:[*]
+      - https://127.0.0.1:[*]
+      # 移动端 WebView（Capacitor / Ionic / Cordova 常见 origin）
+      - capacitor://localhost
+      - ionic://localhost
+      - http://localhost
+      # 生产环境（按需在 application-prod.yaml 中覆盖，或用环境变量补充）
+      # - https://*.aivoice.cloudzao.com
+    allowed-methods:
+      - GET
+      - POST
+      - PUT
+      - DELETE
+      - OPTIONS
+      - HEAD
+    allowed-headers:
+      - "*"
+    # 客户端默认只能读取 6 个 simple header；如果未来需要在 SSE / 下载场景暴露自定义头，在此追加
+    exposed-headers:
+      - Content-Disposition
+    allow-credentials: false
+    max-age: 1h
+  relay:
+    enabled: ${AIVOICE_RELAY_ENABLED:true}
+    websocket-path: /api/v1/relay/bridge
+    # 内测默认全局 Bridge Token（与 install.sh 内置值一致）；上线 per-user API Key 时再关 legacy
+    bridge-token: ${AIVOICE_BRIDGE_TOKEN:dev-bridge-token}
+    default-bridge-id: ${AIVOICE_BRIDGE_ID:home-pc}
+    legacy-mode: ${AIVOICE_RELAY_LEGACY_MODE:true}
+    task-timeout: 120s
+    stream-timeout: 300s
+    heartbeat-interval: 30s
+  # Bridge 安装包静态目录：上传到 directory 即可，Java 直接提供 /static/bridge/（无需 Nginx 单独 location）
+  bridge-static:
+    enabled: ${AIVOICE_BRIDGE_STATIC_ENABLED:true}
+    directory: ${AIVOICE_BRIDGE_STATIC_DIR:/www/wwwroot/aivoice/static/bridge}
+    path-pattern: /static/bridge/**
+  user:
+    # chat-auth-enabled=true 时 chat 必须带 X-Api-Key + X-Device-Id；本地联调可设 false 走 LegacyChatRoutingFilter
+    chat-auth-enabled: ${AIVOICE_CHAT_AUTH_ENABLED:true}
+    legacy-default-bridge-id: ${AIVOICE_BRIDGE_ID:home-pc}
+    # relay-legacy-mode=true 时 Bridge 用 dev-bridge-token 即可 hello；上线置 false 强制 per-user ock_ Key
+    relay-legacy-mode: ${AIVOICE_RELAY_LEGACY_MODE:false}
+    legacy-bridge-token: ${AIVOICE_BRIDGE_TOKEN:dev-bridge-token}
+  auth:
+    jwt:
+      # 敏感：必须 ≥ 32 bytes（UTF-8）。仓库不留默认值，由 application-local.yaml / 环境变量注入
+      secret: ${AIVOICE_JWT_SECRET}
+      issuer: aivoice
+      expiration: 24h
+    admin:
+      # 管理员凭证：登录 POST /api/v1/auth/login {username,password} → 拿 Bearer JWT
+      username: ${AIVOICE_ADMIN_USERNAME:admin}
+      # 敏感：仓库不留默认值
+      password: ${AIVOICE_ADMIN_PASSWORD}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+
+springdoc:
+  # 留空或 /：Swagger Try it out 走当前页面同源（公网 IP / https 反代）；本机可设 http://127.0.0.1:8080
+  default-server-url: ${SPRINGDOC_DEFAULT_SERVER_URL:}
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
+    display-request-duration: true
+    try-it-out-enabled: true
+  packages-to-scan: com.cloudzao.aivoice
+  paths-to-match: /api/**
+  default-produces-media-type: application/json
+  show-actuator: false
+
+logging:
+  level:
+    com.cloudzao.aivoice: INFO

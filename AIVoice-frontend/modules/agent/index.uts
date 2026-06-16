@@ -1,0 +1,37 @@
+/**
+ * Agent 模块入口。
+ *
+ * 副作用：导入本文件即把 AiVoiceProvider 注册到 uni-ai-x SDK，
+ *        并将其设为当前会话的默认 provider/model。
+ *
+ * 在 main.uts 顶层 import 一次即可（位置必须在 createApp 之前/之中）。
+ */
+import { uniAi, registerCustomProvider } from '@/uni_modules/uni-ai-x/sdk'
+import { AiVoiceProvider, abortCurrentStream } from '@/modules/agent/aiVoiceProvider'
+import { PROVIDER_NAME, DEFAULT_MODEL } from '@/modules/agent/types'
+
+let installed : boolean = false
+
+export function installAgent() : void {
+	if (installed) return
+	installed = true
+
+	// 1. 注册自定义 Provider 适配器
+	registerCustomProvider(PROVIDER_NAME, new AiVoiceProvider())
+
+	// 2. 把当前会话切到我们的 provider（uni-ai-x 启动时会从 storage 恢复设置，
+	//    若用户曾选过别的 provider，这里强制切回 aivoice，保证调用走我们的适配器）
+	uniAi.llm.provider = PROVIDER_NAME
+	uniAi.llm.model = DEFAULT_MODEL
+
+	// 3. uni-ai-x 自带 abort 只能 abort 内置 provider 的 RequestTask；
+	//    自定义 provider 走的是我们自己的 streamChat，需要在 abortRequest 时同步中止。
+	const originalAbort = uniAi.abortRequest.bind(uniAi)
+	uniAi.abortRequest = () : void => {
+		abortCurrentStream()
+		originalAbort()
+	}
+}
+
+// 模块被 import 即生效（main.uts 中显式 import 即可触发）
+installAgent()

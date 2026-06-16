@@ -1,0 +1,78 @@
+spring:
+  application:
+    name: AIVoice-test
+  datasource:
+    url: jdbc:h2:mem:aivoice;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  # H2 是 embedded 数据源，Spring Boot 默认会自动执行 classpath:schema.sql
+  sql:
+    init:
+      mode: embedded
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  type-handlers-package: com.cloudzao.aivoice.user.typehandler
+
+openclaw:
+  transport: http
+  base-url: http://127.0.0.1:18789
+  token: test-token
+  default-model: openclaw
+  endpoint:
+    chat: /v1/chat/completions
+    models: /v1/models
+  timeout:
+    connect: 1s
+    read: 5s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+aivoice:
+  bridge-static:
+    enabled: false
+  relay:
+    enabled: true
+    websocket-path: /api/v1/relay/bridge
+    bridge-token: test-bridge-token
+    default-bridge-id: home-pc
+    legacy-mode: true
+    task-timeout: 5s
+    stream-timeout: 10s
+    heartbeat-interval: 30s
+  user:
+    chat-auth-enabled: false
+    legacy-default-bridge-id: home-pc
+    relay-legacy-mode: true
+    legacy-bridge-token: test-bridge-token
+  auth:
+    jwt:
+      secret: test-secret-min-32-bytes-xxxxxxxxxxxx
+      issuer: aivoice-test
+      expiration: 1h
+    admin:
+      username: admin
+      password: test-admin-12345
+  cors:
+    enabled: true
+    path-pattern: /api/**
+    allowed-origin-patterns:
+      - http://localhost:[*]
+      - http://127.0.0.1:[*]
+      - https://app.test.aivoice.cloudzao.com
+    allowed-methods:
+      - GET
+      - POST
+      - OPTIONS
+    allowed-headers:
+      - "*"
+    exposed-headers:
+      - Content-Disposition
+    allow-credentials: false
+    max-age: 1h

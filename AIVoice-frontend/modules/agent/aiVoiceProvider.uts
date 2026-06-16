@@ -1,0 +1,103 @@
+/**
+ * AIVoice 后端的 uni-ai-x 自定义 Provider 适配器。
+ *
+ * 职责：把 uni-ai-x SDK 的请求协议（OpenAI 风格 messages[] + Chunk delta）
+ *       适配到我们后端的 `/api/v1/agents/chat/stream`（单 message + 纯文本 SSE）。
+ *
+ * SDK 调用契约：
+ * - request(messages, model, chat_id, callbacks): 必须返回 Promise<boolean>
+ *   - true 表示流式结束（onDone 已触发）
+ *   - false 表示启动失败（SDK 会触发 onError 兜底）
+ * - 流式过程中通过 callbacks.onChunk 输出 Chunk 增量，结尾调 callbacks.onDone
+ */
+import { CustomProviderAdapter, RequestAiCoMessage, CustomProviderCallbacks, Chunk } from '@/uni_modules/uni-ai-x/types.uts'
+import { streamChat, StreamHandle } from '@/services/agentService'
+import { DEFAULT_MODEL } from '@/modules/agent/types'
+
+// 模块级当前流句柄，供外部 abort 使用
+let currentStream : StreamHandle | null = null
+
+export function abortCurrentStream() : void {
+	currentStream?.abort()
+	currentStream = null
+}
+
+export class AiVoiceProvider extends CustomProviderAdapter {
+	// 不支持自动会话标题更新（避免在每条消息后再调一次后端）
+	override supportsTitleUpdate : boolean = false
+
+	override async request(
+		messages : RequestAiCoMessage[],
+		model : string,
+		_chat_id : string,
+		callbacks : CustomProviderCallbacks
+	) : Promise<boolean> {
+		// 后端 ChatRequest 仅接受单条 message 字段，不接受 messages 数组。
+		// MVP：取最后一条 user 消息作为本轮输入；多轮上下文待后端支持后再扩展。
+		const lastUser = findLastUserText(messages)
+		if (lastUser == null || lastUser!.length == 0) {
+			callbacks.onError?.({
+				errCode: 'empty_message',
+				errMsg: '消息内容为空'
+			} as UTSJSONObject)
+			return false
+		}
+
+		const effectiveModel : string = model.length > 0 ? model : DEFAULT_MODEL
+
+		return new Promise<boolean>((resolve) => {
+			let resolved : boolean = false
+			const safeResolve = (v : boolean) : void => {
+				if (resolved) return
+				resolved = true
+				currentStream = null
+				resolve(v)
+			}
+
+			currentStream = streamChat({
+				message: lastUser!,
+				model: effectiveModel
+			}, {
+				onChunk: (delta : string) => {
+					if (delta.length == 0) return
+					const chunk : Chunk = {
+						choices: [
+							{
+								delta: {
+									content: delta
+								}
+							}
+						]
+					} as Chunk
+					callbacks.onChunk?.(chunk)
+				},
+				onDone: () => {
+					callbacks.onDone?.({} as UTSJSONObject)
+					safeResolve(true)
+				},
+				onError: (err : UTSJSONObject) => {
+					callbacks.onError?.(err)
+					safeResolve(false)
+				}
+			})
+		})
+	}
+}
+
+/**
+ * 从 uni-ai-x 传入的 messages 中提取最后一条 user 消息的纯文本内容。
+ * messages 是按时间正序的，最后一项通常就是用户刚发的那一条。
+ *
+ * 当前只支持纯文本（content: string）。多模态/图片在本期不接（uniCloud 已剥离，
+ * uni-ai-x 的图片上传链路走不通），故不处理 MultiModalContent 分支。
+ */
+function findLastUserText(messages : RequestAiCoMessage[]) : string | null {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i]
+		if (m.role != 'user') continue
+		if (typeof m.content == 'string') {
+			return m.content as string
+		}
+	}
+	return null
+}

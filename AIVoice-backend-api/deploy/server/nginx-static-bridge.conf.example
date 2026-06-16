@@ -1,0 +1,17 @@
+# 将 deploy/artifacts/bridge/ 上传到服务器目录（见 application.yaml aivoice.bridge-static.directory）
+# 方式一（推荐，宝塔 Java 项目）：由 Spring Boot 直接提供 /static/bridge/，反代到 Java 即可，无需本片段
+# 方式二：仍用 Nginx alias 提供静态文件时，include 本片段：
+
+location /static/bridge/ {
+    alias /opt/aivoice/static/bridge/;
+    autoindex off;
+    # jar 与脚本允许下载
+    types { }
+    default_type application/octet-stream;
+}
+
+# 用户安装命令（Linux/macOS）:
+# curl -fsSL http://YOUR_HOST:8080/static/bridge/install.sh | bash
+#
+# Windows PowerShell:
+# & ([scriptblock]::Create((irm http://YOUR_HOST:8080/static/bridge/install.ps1)))

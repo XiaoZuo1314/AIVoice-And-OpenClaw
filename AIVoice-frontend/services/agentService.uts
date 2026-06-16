@@ -1,0 +1,115 @@
+/**
+ * AIVoice 后端 Agent 接口封装。
+ *
+ * 后端协议（来自 Swagger /api/v1/agents/chat/stream）：
+ * - 请求体  : ChatRequest { message, model?, systemPrompt?, temperature? }
+ * - 响应    : text/event-stream，每个事件形如 `data: <增量纯文本>\n\n`
+ * - 服务端已剥离 OpenAI JSON 外壳，**不会**透传 [DONE]
+ * - 流式结束以连接关闭为准
+ */
+import { apiBaseURL, apiPrefix } from '@/config/env'
+
+export type ChatRequest = {
+	message : string
+	model ?: string
+	systemPrompt ?: string
+	temperature ?: number
+}
+
+export type StreamCallbacks = {
+	onChunk : (delta : string) => void
+	onDone : () => void
+	onError : (err : UTSJSONObject) => void
+}
+
+export type StreamHandle = {
+	abort : () => void
+}
+
+/**
+ * 发起一次流式对话。
+ * 返回 StreamHandle，调用方可通过 abort() 中止当前请求。
+ */
+export function streamChat(req : ChatRequest, cb : StreamCallbacks) : StreamHandle {
+	let buffer : string = ''
+	let done : boolean = false
+
+	// 解析一个完整 SSE 事件块（多行，可能含 event: / id: / data: ...）
+	const handleEvent = (eventText : string) : void => {
+		const lines : string[] = eventText.split('\n')
+		for (let i = 0; i < lines.length; i++) {
+			const line : string = lines[i]
+			if (line.length == 0) continue
+			// 注释行
+			if (line.charAt(0) == ':') continue
+			if (line.indexOf('data:') == 0) {
+				let value : string = line.slice(5)
+				// 规范要求 data: 后允许有一个空格
+				if (value.length > 0 && value.charAt(0) == ' ') value = value.slice(1)
+				cb.onChunk(value)
+			}
+			// 其他字段（event/id/retry）当前后端不发送，忽略
+		}
+	}
+
+	const task : RequestTask = uni.request({
+		url: `${apiBaseURL}${apiPrefix}/agents/chat/stream`,
+		method: 'POST',
+		// @ts-ignore  数据类型保留为字符串/二进制，避免框架按 JSON 解析
+		dataType: 'text',
+		// @ts-ignore  uni-app x 流式响应开关
+		enableChunked: true,
+		header: {
+			'Content-Type': 'application/json',
+			'Accept': 'text/event-stream'
+		},
+		data: req,
+		success: (_res : RequestSuccess<any>) => {
+			if (done) return
+			done = true
+			// 处理 buffer 中可能残留的最后一段（无尾部空行的情况）
+			if (buffer.length > 0) {
+				handleEvent(buffer)
+				buffer = ''
+			}
+			cb.onDone()
+		},
+		fail: (err : RequestFail) => {
+			if (done) return
+			done = true
+			cb.onError({
+				errCode: err.errCode,
+				errMsg: err.errMsg
+			} as UTSJSONObject)
+		}
+	})
+
+	// @ts-ignore  RequestTask 在 uni-app x 提供 onChunkReceived
+	task.onChunkReceived((res : RequestTaskOnChunkReceivedListenerResult) => {
+		if (done) return
+		const decoded : string = new TextDecoder().decode(res.data as ArrayBuffer)
+		buffer += decoded
+		// SSE 事件以空行分隔（兼容 \n\n / \r\n\r\n）
+		while (true) {
+			let sepIndex : number = buffer.indexOf('\n\n')
+			let sepLen : number = 2
+			const crlfIndex : number = buffer.indexOf('\r\n\r\n')
+			if (crlfIndex >= 0 && (sepIndex < 0 || crlfIndex < sepIndex)) {
+				sepIndex = crlfIndex
+				sepLen = 4
+			}
+			if (sepIndex < 0) break
+			const eventText : string = buffer.slice(0, sepIndex)
+			buffer = buffer.slice(sepIndex + sepLen)
+			handleEvent(eventText)
+		}
+	})
+
+	return {
+		abort: () => {
+			if (done) return
+			done = true
+			task.abort()
+		}
+	} as StreamHandle
+}

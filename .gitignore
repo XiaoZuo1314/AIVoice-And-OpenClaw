@@ -1,0 +1,84 @@
+### ===== Java / Maven (AIVoice-backend-api) =====
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### ===== uni-app / Node (AIVoice-frontend) =====
+node_modules/
+**/node_modules/
+unpackage/
+**/unpackage/
+.hbuilderx/
+**/.hbuilderx/
+.DS_Store
+
+### ===== Local secrets — never commit =====
+.env
+**/.env
+application-local.yaml
+application-local.yml
+**/application-local.yaml
+**/application-local.yml
+deploy/release.env
+deploy/server/env.sh
+deploy/bridge/env.ps1
+**/deploy/release.env
+**/deploy/server/env.sh
+**/deploy/bridge/env.ps1
+
+### ===== Build & runtime artifacts =====
+deploy/**/*.jar
+deploy/**/*.zip
+deploy/artifacts/
+**/deploy/**/*.jar
+**/deploy/**/*.zip
+**/deploy/artifacts/
+.tmp/
+**/.tmp/
+response.bin
+**/response.bin
+*.log
+
+### ===== Cursor / Claude / Skill Manager =====
+.agents/
+.claude/
+.cursor/
+**/.agents/
+**/.claude/
+**/.cursor/
+skills-lock.json
+**/skills-lock.json
+
+### ===== Misc =====
+.run/
+**/.run/
