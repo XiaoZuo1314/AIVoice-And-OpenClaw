@@ -50,6 +50,7 @@ aivoice:
       - http://127.0.0.1:[*]
       - https://localhost:[*]
       - https://127.0.0.1:[*]
+      - https://m5zc9wurys.apifox.cn/
       # 移动端 WebView（Capacitor / Ionic / Cordova 常见 origin）
       - capacitor://localhost
       - ionic://localhost
