@@ -22,6 +22,12 @@ public class BridgeApiKey {
 
     private UUID userId;
 
+    /**
+     * v1.8 起 key 升级为 device 级凭证（方案 C）：每条 key 必须明确归属一个 device。
+     * 同一 device 同时只允许一把 active key（由 DB partial unique index + service 兜底）。
+     */
+    private String deviceId;
+
     private String keyHash;
 
     private String keyPrefix;
@@ -32,9 +38,10 @@ public class BridgeApiKey {
 
     private LocalDateTime revokedAt;
 
-    public BridgeApiKey(UUID userId, String keyHash, String keyPrefix) {
+    public BridgeApiKey(UUID userId, String deviceId, String keyHash, String keyPrefix) {
         this.id = UUID.randomUUID();
         this.userId = userId;
+        this.deviceId = deviceId;
         this.keyHash = keyHash;
         this.keyPrefix = keyPrefix;
         this.status = ApiKeyStatus.active;

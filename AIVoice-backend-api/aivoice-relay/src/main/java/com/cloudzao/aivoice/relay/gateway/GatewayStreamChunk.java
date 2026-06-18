@@ -1,5 +1,6 @@
 package com.cloudzao.aivoice.relay.gateway;
 
+import com.cloudzao.aivoice.common.usage.RawUsage;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -13,7 +14,8 @@ import java.util.Optional;
 public record GatewayStreamChunk(
         String id,
         String model,
-        List<DeltaChoice> choices
+        List<DeltaChoice> choices,
+        RawUsage usage
 ) {
 
     public Optional<String> firstDeltaContent() {

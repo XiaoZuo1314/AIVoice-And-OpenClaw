@@ -54,4 +54,10 @@ public class BridgeDevice {
         d.createdAt = LocalDateTime.now();
         return d;
     }
+
+    public static BridgeDevice forWeChatBoundDevice(UUID userId, String deviceId, String mac) {
+        BridgeDevice d = forProvisionedDevice(userId, deviceId);
+        d.mac = mac;
+        return d;
+    }
 }

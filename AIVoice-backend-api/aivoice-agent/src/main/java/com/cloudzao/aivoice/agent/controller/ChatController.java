@@ -4,16 +4,16 @@ import com.cloudzao.aivoice.agent.controller.dto.ChatRequest;
 import com.cloudzao.aivoice.agent.controller.dto.ChatResponse;
 import com.cloudzao.aivoice.agent.service.ChatService;
 import com.cloudzao.aivoice.common.context.BridgeRoutingContext;
+import com.cloudzao.aivoice.common.web.ApiResponseSchema;
+import com.cloudzao.aivoice.common.web.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.validation.annotation.Validated;
@@ -71,22 +71,22 @@ public class ChatController {
 
                     - `model` 留空时使用配置项 `openclaw.default-model`
                     - `systemPrompt` 留空时使用 AIVoice 内置默认人设
-                    - 上游调用错误统一以 RFC 7807 `application/problem+json` 返回
+                    - 上游调用错误统一以 `{code, message, data}` 信封返回
                     """
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "对话成功",
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "对话成功",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ChatResponse.class))),
-            @ApiResponse(responseCode = "400", description = "请求参数校验失败",
-                    content = @Content(mediaType = "application/problem+json",
-                            schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "502", description = "OpenClaw 上游错误（鉴权失败 / 路由不存在 / 5xx）",
-                    content = @Content(mediaType = "application/problem+json",
-                            schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "503", description = "OpenClaw 网关不可达或超时",
-                    content = @Content(mediaType = "application/problem+json",
-                            schema = @Schema(implementation = ProblemDetail.class)))
+                            schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "请求参数校验失败",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "OpenClaw 上游错误",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "OpenClaw 网关不可达或超时",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponse.class)))
     })
     @PostMapping(value = "/chat",
             consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -131,18 +131,12 @@ public class ChatController {
                     """
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "SSE 流式回复，每行 data 字段为 LLM 增量文本",
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "SSE 流式回复",
                     content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE,
                             schema = @Schema(type = "string", example = "data: 你\n\ndata: 好\n\n"))),
-            @ApiResponse(responseCode = "400", description = "请求参数校验失败",
-                    content = @Content(mediaType = "application/problem+json",
-                            schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "502", description = "OpenClaw 上游错误（鉴权失败 / 路由不存在 / 5xx）",
-                    content = @Content(mediaType = "application/problem+json",
-                            schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "503", description = "OpenClaw 网关不可达或超时",
-                    content = @Content(mediaType = "application/problem+json",
-                            schema = @Schema(implementation = ProblemDetail.class)))
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "请求参数校验失败",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = ApiResponse.class)))
     })
     @PostMapping(value = "/chat/stream",
             consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -164,6 +158,9 @@ public class ChatController {
                     BridgeRoutingContext.set(userId, bridgeId);
                 }
                 chatService.chatStream(request, emitter);
+            } catch (Exception ex) {
+                // ChatService 已吞掉业务异常；此处仅兜底防止线程池打出未捕获栈
+                log.warn("Chat stream executor caught unexpected error: {}", ex.getMessage());
             } finally {
                 BridgeRoutingContext.clear();
             }

@@ -6,6 +6,7 @@ import com.cloudzao.aivoice.relay.protocol.BridgeMessage;
 import com.cloudzao.aivoice.relay.protocol.BridgeMessageType;
 import com.cloudzao.aivoice.relay.protocol.RelayMessageCodec;
 import com.cloudzao.aivoice.relay.protocol.TaskChatPayload;
+import com.cloudzao.aivoice.relay.protocol.TaskDonePayload;
 import com.cloudzao.aivoice.relay.protocol.TaskResultPayload;
 import com.cloudzao.aivoice.relay.protocol.TokenUsagePayload;
 import com.cloudzao.aivoice.relay.session.BridgeSession;
@@ -20,6 +21,7 @@ import org.springframework.web.socket.WebSocketSession;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,7 +57,7 @@ class RelayTaskDispatcherTest {
     @Test
     void dispatchChatSync_throws503_whenBridgeOffline() {
         assertThatThrownBy(() -> dispatcher.dispatchChatSync(
-                "home-pc", "openclaw", "system", "hi", null))
+                "home-pc", "openclaw", "system", "hi", null, "aivoice:conv:1"))
                 .isInstanceOf(OpenClawException.class)
                 .extracting(ex -> ((OpenClawException) ex).getStatus())
                 .isEqualTo(503);
@@ -63,11 +65,11 @@ class RelayTaskDispatcherTest {
 
     @Test
     void dispatchChatSync_returnsReply_whenBridgeResponds() throws Exception {
-        BridgeSession bridge = registerCapturingBridge();
+        registerCapturingBridge(false);
         executor.submit(() -> {
             try {
                 TaskResultPayload result = dispatcher.dispatchChatSync(
-                        "home-pc", "openclaw", "system", "hi", null);
+                        "home-pc", "openclaw", "system", "hi", null, "aivoice:conv:1");
                 assertThat(result.reply()).isEqualTo("hello from bridge");
             } catch (Exception e) {
                 throw new RuntimeException(e);
@@ -75,7 +77,35 @@ class RelayTaskDispatcherTest {
         }).get();
     }
 
-    private BridgeSession registerCapturingBridge() throws Exception {
+    @Test
+    void dispatchChatStream_passesUsageOnDone() throws Exception {
+        registerCapturingBridge(true);
+        AtomicReference<Integer> totalTokens = new AtomicReference<>();
+        executor.submit(() -> {
+            try {
+                dispatcher.dispatchChatStream(
+                        "home-pc",
+                        "openclaw",
+                        null,
+                        "hi",
+                        null,
+                        "aivoice:conv:1",
+                        chunk -> {
+                        },
+                        usage -> totalTokens.set(usage.totalTokens()),
+                        () -> {
+                        },
+                        error -> {
+                            throw new RuntimeException(error);
+                        });
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }).get();
+        assertThat(totalTokens.get()).isEqualTo(42);
+    }
+
+    private void registerCapturingBridge(boolean stream) throws Exception {
         WebSocketSession ws = mock(WebSocketSession.class);
         when(ws.isOpen()).thenReturn(true);
         BridgeSession session = new BridgeSession("home-pc", BridgeAuthService.LEGACY_USER_ID, ws);
@@ -86,16 +116,24 @@ class RelayTaskDispatcherTest {
             BridgeMessage message = codec.decode(payload);
             if (message.messageType() == BridgeMessageType.TASK_CHAT) {
                 TaskChatPayload task = codec.payloadAs(message, TaskChatPayload.class);
-                TaskResultPayload result = new TaskResultPayload(
-                        task.taskId(),
-                        "openclaw",
-                        "hello from bridge",
-                        new TokenUsagePayload(1, 2, 3));
-                dispatcher.handleBridgeMessage(session, BridgeMessage.of(
-                        BridgeMessageType.TASK_RESULT, codec.toJsonNode(result)));
+                if (stream) {
+                    TaskDonePayload done = new TaskDonePayload(
+                            task.taskId(),
+                            "openclaw",
+                            new TokenUsagePayload(10, 20, 0, 0, 42));
+                    dispatcher.handleBridgeMessage(session, BridgeMessage.of(
+                            BridgeMessageType.TASK_DONE, codec.toJsonNode(done)));
+                } else {
+                    TaskResultPayload result = new TaskResultPayload(
+                            task.taskId(),
+                            "openclaw",
+                            "hello from bridge",
+                            new TokenUsagePayload(1, 2, 0, 0, 3));
+                    dispatcher.handleBridgeMessage(session, BridgeMessage.of(
+                            BridgeMessageType.TASK_RESULT, codec.toJsonNode(result)));
+                }
             }
             return null;
         }).when(ws).sendMessage(any(TextMessage.class));
-        return session;
     }
 }

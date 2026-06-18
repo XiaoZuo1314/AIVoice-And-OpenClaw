@@ -19,6 +19,10 @@
         </dependency>
         <dependency>
             <groupId>com.cloudzao</groupId>
+            <artifactId>aivoice-user</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.cloudzao</groupId>
             <artifactId>aivoice-relay</artifactId>
         </dependency>
         <dependency>

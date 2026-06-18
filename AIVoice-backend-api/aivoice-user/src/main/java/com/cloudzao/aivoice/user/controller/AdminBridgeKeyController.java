@@ -1,9 +1,8 @@
 package com.cloudzao.aivoice.user.controller;
 
-import com.cloudzao.aivoice.user.controller.dto.CreateBridgeKeyRequest;
-import com.cloudzao.aivoice.user.controller.dto.CreateBridgeKeyResponse;
 import com.cloudzao.aivoice.user.controller.dto.ProvisionDeviceRequest;
 import com.cloudzao.aivoice.user.controller.dto.ProvisionDeviceResponse;
+import com.cloudzao.aivoice.user.controller.dto.RevokeDeviceKeyResponse;
 import com.cloudzao.aivoice.user.service.ApiKeyService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -16,8 +15,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.UUID;
-
+/**
+ * Admin 端的 API Key 管理。v1.8 起 key 升级为 <b>device 级凭证</b>（方案 C），
+ * 所有端点均按 deviceId 操作；按 userId 的旧端点已删除。
+ */
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
@@ -27,33 +28,7 @@ public class AdminBridgeKeyController {
 
     private final ApiKeyService apiKeyService;
 
-    @Operation(summary = "创建用户并生成 Bridge API Key")
-    @PostMapping("/bridge-keys")
-    public ResponseEntity<CreateBridgeKeyResponse> createBridgeKey(
-            @RequestBody(required = false) CreateBridgeKeyRequest request) {
-        String displayName = request != null && request.displayName() != null
-                ? request.displayName()
-                : "user";
-        ApiKeyService.CreatedApiKey created = apiKeyService.createUserWithKey(displayName);
-        return ResponseEntity.ok(new CreateBridgeKeyResponse(
-                created.userId(),
-                created.apiKey(),
-                created.keyPrefix(),
-                created.createdAt()));
-    }
-
-    @Operation(summary = "重置用户的 Bridge API Key")
-    @PostMapping("/bridge-keys/{userId}/reset")
-    public ResponseEntity<CreateBridgeKeyResponse> resetBridgeKey(@PathVariable UUID userId) {
-        ApiKeyService.CreatedApiKey created = apiKeyService.resetKey(userId);
-        return ResponseEntity.ok(new CreateBridgeKeyResponse(
-                created.userId(),
-                created.apiKey(),
-                created.keyPrefix(),
-                created.createdAt()));
-    }
-
-    @Operation(summary = "按 deviceId 配发 API Key（幂等，每次轮换 key）")
+    @Operation(summary = "按 deviceId 配发 API Key（幂等，每次轮换；不存在则自动建 user/device）")
     @PostMapping("/devices/provision")
     public ResponseEntity<ProvisionDeviceResponse> provisionDevice(
             @RequestBody ProvisionDeviceRequest request) {
@@ -68,5 +43,30 @@ public class AdminBridgeKeyController {
                 created.apiKey(),
                 created.keyPrefix(),
                 created.createdAt()));
+    }
+
+    @Operation(summary = "按 deviceId 重置 API Key（device 必须已存在）")
+    @PostMapping("/devices/{deviceId}/reset")
+    public ResponseEntity<ProvisionDeviceResponse> resetByDevice(@PathVariable String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new IllegalArgumentException("deviceId 不能为空");
+        }
+        ApiKeyService.CreatedApiKey created = apiKeyService.resetKeyByDevice(deviceId.trim());
+        return ResponseEntity.ok(new ProvisionDeviceResponse(
+                created.userId(),
+                deviceId.trim(),
+                created.apiKey(),
+                created.keyPrefix(),
+                created.createdAt()));
+    }
+
+    @Operation(summary = "按 deviceId 仅撤销 active key，不签发新 key（封禁场景）")
+    @PostMapping("/devices/{deviceId}/revoke")
+    public ResponseEntity<RevokeDeviceKeyResponse> revokeByDevice(@PathVariable String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new IllegalArgumentException("deviceId 不能为空");
+        }
+        int revoked = apiKeyService.revokeKeysByDevice(deviceId.trim());
+        return ResponseEntity.ok(new RevokeDeviceKeyResponse(deviceId.trim(), revoked));
     }
 }

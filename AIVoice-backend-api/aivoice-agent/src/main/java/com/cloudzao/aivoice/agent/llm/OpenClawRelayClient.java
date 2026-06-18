@@ -3,11 +3,12 @@ package com.cloudzao.aivoice.agent.llm;
 import com.cloudzao.aivoice.agent.llm.dto.ChatCompletionRequest;
 import com.cloudzao.aivoice.agent.llm.dto.ChatCompletionResponse;
 import com.cloudzao.aivoice.agent.llm.dto.ChatMessage;
-import com.cloudzao.aivoice.agent.llm.dto.Usage;
 import com.cloudzao.aivoice.common.context.BridgeRoutingContext;
 import com.cloudzao.aivoice.common.exception.OpenClawException;
-import com.cloudzao.aivoice.common.config.OpenClawProperties;
+import com.cloudzao.aivoice.common.usage.RawUsage;
+import com.cloudzao.aivoice.common.usage.TokenUsageDetail;
 import com.cloudzao.aivoice.relay.protocol.TaskResultPayload;
+import com.cloudzao.aivoice.relay.protocol.TokenUsagePayload;
 import com.cloudzao.aivoice.relay.service.RelayTaskDispatcher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,7 +19,12 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 通过 Relay → Bridge → 本地 OpenClaw Gateway 的 OpenClaw 客户端实现。
+ * 经 Relay → Bridge → 本地 OpenClaw Gateway 的客户端（{@code openclaw.transport=relay}）。
+ * <p>
+ * 从 {@link BridgeRoutingContext} 取 bridgeId，将 {@code request.user()} 作为 session key 下发。
+ *
+ * @author cloudzao
+ * @date 2026-06-17
  */
 @Component
 @RequiredArgsConstructor
@@ -26,16 +32,18 @@ import java.util.function.Consumer;
 public class OpenClawRelayClient implements OpenClawClient {
 
     private final RelayTaskDispatcher relayTaskDispatcher;
-    private final OpenClawProperties properties;
 
     @Override
     public ChatCompletionResponse chatCompletion(ChatCompletionRequest request) {
         String bridgeId = requireBridgeId();
-        String model = request.model();
-        String systemPrompt = extractSystemPrompt(request);
-        String userMessage = extractUserMessage(request);
+        ParsedMessages parsed = parseMessages(request);
         TaskResultPayload result = relayTaskDispatcher.dispatchChatSync(
-                bridgeId, model, systemPrompt, userMessage, request.temperature());
+                bridgeId,
+                request.model(),
+                parsed.systemPrompt(),
+                parsed.userMessage(),
+                request.temperature(),
+                request.user());
         return toChatCompletionResponse(result);
     }
 
@@ -43,15 +51,22 @@ public class OpenClawRelayClient implements OpenClawClient {
     public void chatCompletionStream(
             ChatCompletionRequest request,
             Consumer<String> onContent,
+            Consumer<TokenUsageDetail> onUsage,
             Runnable onComplete,
             Consumer<Throwable> onError) {
         String bridgeId = requireBridgeId();
-        String model = request.model();
-        String systemPrompt = extractSystemPrompt(request);
-        String userMessage = extractUserMessage(request);
+        ParsedMessages parsed = parseMessages(request);
         relayTaskDispatcher.dispatchChatStream(
-                bridgeId, model, systemPrompt, userMessage, request.temperature(),
-                onContent, onComplete, onError);
+                bridgeId,
+                request.model(),
+                parsed.systemPrompt(),
+                parsed.userMessage(),
+                request.temperature(),
+                request.user(),
+                onContent,
+                onUsage,
+                onComplete,
+                onError);
     }
 
     @Override
@@ -68,39 +83,51 @@ public class OpenClawRelayClient implements OpenClawClient {
     }
 
     private ChatCompletionResponse toChatCompletionResponse(TaskResultPayload result) {
-        Usage usage = null;
-        if (result.usage() != null) {
-            usage = new Usage(
-                    result.usage().promptTokens(),
-                    result.usage().completionTokens(),
-                    result.usage().totalTokens());
-        }
+        RawUsage usage = toRawUsage(result.usage());
         ChatMessage assistant = ChatMessage.assistant(result.reply() != null ? result.reply() : "");
         ChatCompletionResponse.Choice choice =
                 new ChatCompletionResponse.Choice(0, assistant, "stop");
         return new ChatCompletionResponse(null, result.model(), List.of(choice), usage);
     }
 
-    private String extractSystemPrompt(ChatCompletionRequest request) {
-        if (request.messages() == null) {
+    private static RawUsage toRawUsage(TokenUsagePayload usage) {
+        if (usage == null) {
             return null;
         }
-        return request.messages().stream()
-                .filter(m -> m != null && "system".equals(m.role()))
-                .map(ChatMessage::content)
-                .findFirst()
-                .orElse(null);
+        return new RawUsage(
+                null,
+                null,
+                usage.totalTokens(),
+                usage.inputTokens(),
+                usage.outputTokens(),
+                usage.cacheReadTokens(),
+                usage.cacheWriteTokens(),
+                null);
     }
 
-    private String extractUserMessage(ChatCompletionRequest request) {
-        if (request.messages() == null) {
-            return "";
+    /**
+     * 从 messages 提取 system 与最后一条 user 正文（v2.0 云侧不再拼装历史）。
+     */
+    private ParsedMessages parseMessages(ChatCompletionRequest request) {
+        if (request.messages() == null || request.messages().isEmpty()) {
+            return new ParsedMessages(null, "");
         }
-        return request.messages().stream()
-                .filter(m -> m != null && "user".equals(m.role()))
-                .map(ChatMessage::content)
-                .filter(StringUtils::hasText)
-                .findFirst()
-                .orElse("");
+        String systemPrompt = null;
+        String userMessage = "";
+        for (ChatMessage message : request.messages()) {
+            if (message == null || message.role() == null) {
+                continue;
+            }
+            if ("system".equals(message.role()) && systemPrompt == null) {
+                systemPrompt = message.content();
+            } else if ("user".equals(message.role())) {
+                userMessage = message.content() != null ? message.content() : "";
+            }
+        }
+        return new ParsedMessages(systemPrompt, userMessage);
+    }
+
+    /** Relay 任务解析结果：system prompt + 当前用户句。 */
+    private record ParsedMessages(String systemPrompt, String userMessage) {
     }
 }

@@ -1,6 +1,7 @@
 package com.cloudzao.aivoice.relay.gateway;
 
 import com.cloudzao.aivoice.common.exception.OpenClawException;
+import com.cloudzao.aivoice.common.usage.TokenUsageDetail;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -16,7 +17,12 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 本机 OpenClaw Gateway HTTP 客户端（供 Bridge 调用 loopback）。
+ * 本机 OpenClaw Gateway HTTP 客户端（Bridge 侧 loopback 调用）。
+ * <p>
+ * 请求体 {@link GatewayChatRequest#user()} 对应 OpenClaw session key，用于多轮上下文路由。
+ *
+ * @author cloudzao
+ * @date 2026-06-17
  */
 public class GatewayHttpClient {
 
@@ -47,7 +53,6 @@ public class GatewayHttpClient {
         this.sseStreamReader = sseStreamReader;
     }
 
-    /** 供单元测试注入 MockRestServiceServer 绑定的 RestClient。 */
     public GatewayHttpClient(
             RestClient restClient,
             String chatPath,
@@ -59,12 +64,19 @@ public class GatewayHttpClient {
         this.sseStreamReader = sseStreamReader;
     }
 
+    /**
+     * 同步聊天补全。
+     *
+     * @param openclawSessionKey 写入请求 {@code user} 字段的会话键
+     * @return Gateway 原始响应，含 content 与 usage
+     */
     public GatewayChatResponse chatCompletion(
             String model,
             String systemPrompt,
             String userMessage,
-            Double temperature) {
-        GatewayChatRequest request = buildRequest(model, systemPrompt, userMessage, false, temperature);
+            Double temperature,
+            String openclawSessionKey) {
+        GatewayChatRequest request = buildRequest(model, systemPrompt, userMessage, false, temperature, openclawSessionKey);
         try {
             return restClient.post()
                     .uri(chatPath)
@@ -80,13 +92,22 @@ public class GatewayHttpClient {
         }
     }
 
+    /**
+     * SSE 流式聊天；末帧 usage 由 {@link GatewaySseStreamReader} 解析后回调 {@code onUsage}。
+     *
+     * @param openclawSessionKey 会话键
+     * @param onContent          增量文本
+     * @param onUsage            流结束用量，可能为 null
+     */
     public void chatCompletionStream(
             String model,
             String systemPrompt,
             String userMessage,
             Double temperature,
-            Consumer<String> onContent) {
-        GatewayChatRequest request = buildRequest(model, systemPrompt, userMessage, true, temperature);
+            String openclawSessionKey,
+            Consumer<String> onContent,
+            Consumer<TokenUsageDetail> onUsage) {
+        GatewayChatRequest request = buildRequest(model, systemPrompt, userMessage, true, temperature, openclawSessionKey);
         try {
             restClient.post()
                     .uri(chatPath)
@@ -97,7 +118,7 @@ public class GatewayHttpClient {
                         if (res.getStatusCode().isError()) {
                             throw new OpenClawException(res.getStatusCode().value(), readBody(res.getBody()));
                         }
-                        sseStreamReader.consume(res.getBody(), onContent);
+                        sseStreamReader.consume(res.getBody(), onContent, onUsage);
                         return Boolean.TRUE;
                     });
         } catch (OpenClawException e) {
@@ -128,13 +149,14 @@ public class GatewayHttpClient {
             String systemPrompt,
             String userMessage,
             boolean stream,
-            Double temperature) {
-        List<GatewayChatMessage> messages = new ArrayList<>(2);
+            Double temperature,
+            String openclawSessionKey) {
+        List<GatewayChatMessage> messages = new ArrayList<>();
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             messages.add(GatewayChatMessage.system(systemPrompt));
         }
         messages.add(GatewayChatMessage.user(userMessage));
-        return new GatewayChatRequest(model, messages, stream, temperature);
+        return new GatewayChatRequest(model, messages, stream, temperature, openclawSessionKey);
     }
 
     private String readBody(InputStream in) {

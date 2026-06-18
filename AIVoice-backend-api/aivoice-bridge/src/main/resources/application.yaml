@@ -12,7 +12,7 @@ spring:
 
 aivoice:
   bridge:
-    relay-url: ${AIVOICE_RELAY_URL:ws://127.0.0.1:18080/api/v1/relay/bridge}
+    relay-url: ${AIVOICE_RELAY_URL:ws://47.83.8.169:18080/api/v1/relay/bridge}
     bridge-token: ${AIVOICE_BRIDGE_TOKEN:}
     device-id: ${AIVOICE_DEVICE_ID:}
     local-gateway-url: ${OPENCLAW_GATEWAY_URL:http://127.0.0.1:18789}

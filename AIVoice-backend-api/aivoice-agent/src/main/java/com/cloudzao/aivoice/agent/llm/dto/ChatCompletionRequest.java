@@ -11,6 +11,7 @@ import java.util.List;
  * @param messages    对话消息序列，至少包含一条 user 消息
  * @param stream      是否启用流式响应；MVP 阶段固定传 {@code false}
  * @param temperature 采样温度，传 {@code null} 时使用模型默认
+ * @param user        OpenClaw session 路由键（v2.0 格式 {@code aivoice:conv:{conversationId}}），映射 OpenAI 兼容 {@code user} 字段
  * @author cloudzao
  * @date 2026-06-11
  */
@@ -19,6 +20,7 @@ public record ChatCompletionRequest(
         String model,
         List<ChatMessage> messages,
         Boolean stream,
-        Double temperature
+        Double temperature,
+        String user
 ) {
 }

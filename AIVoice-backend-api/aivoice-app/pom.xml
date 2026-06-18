@@ -39,21 +39,21 @@
     </dependencies>
 
     <build>
-        <resources>
-            <!--
-                application-local.yaml 仅本机使用，包含真实密码/token；
-                这里把它排除在打包资源之外，确保不会出现在 aivoice-app-*.jar 中，
-                生产环境只能由环境变量 / systemd EnvironmentFile 注入敏感值。
-            -->
-            <resource>
-                <directory>src/main/resources</directory>
-                <excludes>
-                    <exclude>application-local.yaml</exclude>
-                    <exclude>application-local.yml</exclude>
-                </excludes>
-            </resource>
-        </resources>
+        <!--
+            application-local.yaml 必须进入 target/classes，IDE / spring-boot:run 才能加载。
+            敏感文件不入库（.gitignore）；打可部署 jar 时由 maven-jar-plugin 排除，避免 secrets 进产物。
+        -->
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>application-local.yaml</exclude>
+                        <exclude>application-local.yml</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

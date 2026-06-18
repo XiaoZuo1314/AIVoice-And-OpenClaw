@@ -1,5 +1,7 @@
 package com.cloudzao.aivoice.relay.gateway;
 
+import com.cloudzao.aivoice.common.usage.RawUsage;
+import com.cloudzao.aivoice.common.usage.TokenUsageDetail;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -14,7 +16,7 @@ public record GatewayChatResponse(
         String id,
         String model,
         List<Choice> choices,
-        Usage usage
+        RawUsage usage
 ) {
 
     public Optional<String> firstContent() {
@@ -28,19 +30,15 @@ public record GatewayChatResponse(
         return Optional.ofNullable(first.message().content());
     }
 
+    public TokenUsageDetail usageDetail() {
+        return usage != null ? usage.toDetail() : null;
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Choice(
             Integer index,
             GatewayChatMessage message,
             @JsonProperty("finish_reason") String finishReason
-    ) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Usage(
-            @JsonProperty("prompt_tokens") Integer promptTokens,
-            @JsonProperty("completion_tokens") Integer completionTokens,
-            @JsonProperty("total_tokens") Integer totalTokens
     ) {
     }
 }

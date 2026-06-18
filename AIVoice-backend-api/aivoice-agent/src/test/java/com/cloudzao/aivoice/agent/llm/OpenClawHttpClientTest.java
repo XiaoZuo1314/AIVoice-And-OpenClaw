@@ -5,6 +5,7 @@ import com.cloudzao.aivoice.agent.llm.dto.ChatCompletionResponse;
 import com.cloudzao.aivoice.agent.llm.dto.ChatMessage;
 import com.cloudzao.aivoice.common.config.OpenClawProperties;
 import com.cloudzao.aivoice.common.exception.OpenClawException;
+import com.cloudzao.aivoice.common.usage.TokenUsageDetail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -30,12 +31,6 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-/**
- * {@link OpenClawHttpClient} 的单元测试。
- *
- * @author cloudzao
- * @date 2026-06-11
- */
 class OpenClawHttpClientTest {
 
     private static final String BASE_URL = "http://127.0.0.1:18789";
@@ -91,17 +86,18 @@ class OpenClawHttpClientTest {
                 "openclaw",
                 List.of(ChatMessage.user("hi")),
                 false,
-                null);
+                null,
+                "aivoice:conv:1");
 
         ChatCompletionResponse res = client.chatCompletion(req);
 
         server.verify();
         assertThat(res).isNotNull();
         assertThat(res.firstContent()).contains("hello world");
-        assertThat(res.usage()).isNotNull();
-        assertThat(res.usage().totalTokens()).isEqualTo(15);
-        assertThat(res.usage().promptTokens()).isEqualTo(10);
-        assertThat(res.usage().completionTokens()).isEqualTo(5);
+        assertThat(res.normalizedUsage()).isNotNull();
+        assertThat(res.normalizedUsage().totalTokens()).isEqualTo(15);
+        assertThat(res.normalizedUsage().inputTokens()).isEqualTo(10);
+        assertThat(res.normalizedUsage().outputTokens()).isEqualTo(5);
     }
 
     @Test
@@ -115,6 +111,7 @@ class OpenClawHttpClientTest {
                 "openclaw",
                 List.of(ChatMessage.user("hi")),
                 false,
+                null,
                 null);
 
         assertThatThrownBy(() -> client.chatCompletion(req))
@@ -136,6 +133,7 @@ class OpenClawHttpClientTest {
                 "openclaw",
                 List.of(ChatMessage.user("hi")),
                 false,
+                null,
                 null);
 
         assertThatThrownBy(() -> client.chatCompletion(req))
@@ -149,13 +147,13 @@ class OpenClawHttpClientTest {
     }
 
     @Test
-    void chatCompletionStream_emitsChunks_andCallsCompleteOnDone() {
+    void chatCompletionStream_emitsChunks_usageOnDone() {
         String sseBody = """
                 data: {"id":"1","model":"openclaw","choices":[{"index":0,"delta":{"role":"assistant","content":"你"},"finish_reason":null}]}
 
                 data: {"id":"1","model":"openclaw","choices":[{"index":0,"delta":{"content":"好"},"finish_reason":null}]}
 
-                data: {"id":"1","model":"openclaw","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+                data: {"id":"1","model":"openclaw","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}
 
                 data: [DONE]
 
@@ -170,15 +168,18 @@ class OpenClawHttpClientTest {
                 "openclaw",
                 List.of(ChatMessage.user("hi")),
                 false,
-                null);
+                null,
+                "aivoice:conv:1");
 
         List<String> contents = new ArrayList<>();
+        AtomicReference<TokenUsageDetail> usage = new AtomicReference<>();
         AtomicBoolean completed = new AtomicBoolean(false);
         AtomicReference<Throwable> error = new AtomicReference<>();
 
         client.chatCompletionStream(
                 req,
                 contents::add,
+                usage::set,
                 () -> completed.set(true),
                 error::set);
 
@@ -186,6 +187,8 @@ class OpenClawHttpClientTest {
         assertThat(contents).containsExactly("你", "好");
         assertThat(completed).isTrue();
         assertThat(error.get()).isNull();
+        assertThat(usage.get()).isNotNull();
+        assertThat(usage.get().totalTokens()).isEqualTo(5);
     }
 
     @Test

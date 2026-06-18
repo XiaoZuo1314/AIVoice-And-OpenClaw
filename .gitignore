@@ -76,6 +76,13 @@ response.bin
 **/.agents/
 **/.claude/
 **/.cursor/
+# 例外：项目规则文件需要团队共享，跟随仓库
+!.cursor/
+!.cursor/rules/
+!.cursor/rules/**
+!**/.cursor/
+!**/.cursor/rules/
+!**/.cursor/rules/**
 skills-lock.json
 **/skills-lock.json
 

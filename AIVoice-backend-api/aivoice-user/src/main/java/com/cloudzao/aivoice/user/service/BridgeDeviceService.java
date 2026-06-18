@@ -29,6 +29,13 @@ public class BridgeDeviceService {
                         .eq(BridgeDevice::getStatus, DeviceStatus.active)));
     }
 
+    /**
+     * @deprecated v1.8 后 hello 鉴权改走 {@code ApiKeyService.resolveUserIdByDevice}
+     *             一次联合校，不再需要"先 resolve userId 再校 device 归属"两段式。
+     *             新代码请直接调 {@link #touchLastSeen(String)}。
+     *             本方法暂时保留以兼容历史测试，未来版本将移除。
+     */
+    @Deprecated
     @Transactional
     public void bindOnHello(UUID userId, String deviceId) {
         if (!StringUtils.hasText(deviceId)) {
@@ -46,6 +53,27 @@ public class BridgeDeviceService {
         }
         if (existing.getStatus() == DeviceStatus.revoked) {
             existing.setStatus(DeviceStatus.active);
+        }
+        existing.setLastSeenAt(LocalDateTime.now());
+        deviceMapper.updateById(existing);
+    }
+
+    /**
+     * 刷新 device 的 last_seen_at（Bridge hello 鉴权通过后调用）。
+     *
+     * <p>v1.8 起 hello 鉴权由 {@code ApiKeyService.resolveUserIdByDevice} 一次联合校负责，
+     * 校验通过即代表 deviceId 已存在、状态有效、归属 userId 一致，本方法只需刷新 last_seen。</p>
+     */
+    @Transactional
+    public void touchLastSeen(String deviceId) {
+        if (!StringUtils.hasText(deviceId)) {
+            return;
+        }
+        BridgeDevice existing = deviceMapper.selectOne(
+                new LambdaQueryWrapper<BridgeDevice>()
+                        .eq(BridgeDevice::getDeviceId, deviceId.trim()));
+        if (existing == null) {
+            return;
         }
         existing.setLastSeenAt(LocalDateTime.now());
         deviceMapper.updateById(existing);

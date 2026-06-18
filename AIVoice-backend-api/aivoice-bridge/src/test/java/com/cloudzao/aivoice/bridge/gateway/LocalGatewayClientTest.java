@@ -1,5 +1,6 @@
 package com.cloudzao.aivoice.bridge.gateway;
 
+import com.cloudzao.aivoice.common.usage.TokenUsageDetail;
 import com.cloudzao.aivoice.relay.gateway.GatewayHttpClient;
 import com.cloudzao.aivoice.relay.gateway.GatewaySseStreamReader;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,7 +12,7 @@ import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -48,13 +49,14 @@ class LocalGatewayClientTest {
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        var response = client.chatCompletion("openclaw", "sys", "hi", null);
+        var response = client.chatCompletion("openclaw", "sys", "hi", null, "aivoice:conv:1");
         assertThat(response.firstContent()).contains("ok");
+        assertThat(response.usageDetail().totalTokens()).isEqualTo(3);
         server.verify();
     }
 
     @Test
-    void chatCompletionStream_emitsChunks() {
+    void chatCompletionStream_emitsChunksAndUsage() {
         RestClient.Builder builder = RestClient.builder()
                 .baseUrl(BASE_URL)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer test-token");
@@ -67,19 +69,19 @@ class LocalGatewayClientTest {
 
         String sse = """
                 data: {"choices":[{"delta":{"content":"Hel"}}]}
-                data: {"choices":[{"delta":{"content":"lo"}}]}
+                data: {"choices":[{"delta":{"content":"lo"}}],"usage":{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}
                 data: [DONE]
                 """;
         server.expect(requestTo(BASE_URL + CHAT_PATH))
                 .andRespond(withSuccess(sse, MediaType.TEXT_EVENT_STREAM));
 
         List<String> chunks = new ArrayList<>();
-        AtomicBoolean done = new AtomicBoolean(false);
-        client.chatCompletionStream("openclaw", null, "hi", null, chunk -> {
-            chunks.add(chunk);
-            done.set(true);
-        });
+        AtomicReference<TokenUsageDetail> usage = new AtomicReference<>();
+        client.chatCompletionStream(
+                "openclaw", null, "hi", null, "aivoice:conv:1", chunks::add, usage::set);
         assertThat(chunks).containsExactly("Hel", "lo");
+        assertThat(usage.get()).isNotNull();
+        assertThat(usage.get().totalTokens()).isEqualTo(3);
         server.verify();
     }
 }

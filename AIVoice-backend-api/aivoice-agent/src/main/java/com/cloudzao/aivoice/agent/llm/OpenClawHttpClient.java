@@ -5,6 +5,7 @@ import com.cloudzao.aivoice.agent.llm.dto.ChatCompletionResponse;
 import com.cloudzao.aivoice.agent.llm.dto.ChatCompletionStreamChunk;
 import com.cloudzao.aivoice.common.config.OpenClawProperties;
 import com.cloudzao.aivoice.common.exception.OpenClawException;
+import com.cloudzao.aivoice.common.usage.TokenUsageDetail;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -24,10 +25,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
 /**
- * {@link OpenClawClient} 的 HTTP 实现，基于 Spring {@link RestClient}。
+ * 直连 OpenClaw Gateway 的 HTTP 客户端（{@code openclaw.transport=http}）。
+ * <p>
+ * 支持同步 JSON 与 SSE 流式；流式末帧 usage 经 {@link ChatCompletionStreamChunk} 解析后回调。
  *
  * @author cloudzao
- * @date 2026-06-11
+ * @date 2026-06-17
  */
 @Slf4j
 @Component
@@ -35,16 +38,7 @@ import java.util.function.Consumer;
 @ConditionalOnProperty(name = "openclaw.transport", havingValue = "http", matchIfMissing = true)
 public class OpenClawHttpClient implements OpenClawClient {
 
-    /**
-     * SSE 终止哨兵。OpenAI 兼容协议在最后一行发送 {@code data: [DONE]} 标记流结束，
-     * 这一行不是合法 JSON，需在解析前过滤。
-     */
     private static final String SSE_DONE_TOKEN = "[DONE]";
-
-    /**
-     * SSE 帧字段前缀。本实现仅消费 {@code data:} 前缀的行，其它前缀（如 {@code event:}、
-     * {@code id:}、{@code retry:}）忽略。
-     */
     private static final String SSE_DATA_PREFIX = "data:";
 
     private final RestClient openClawRestClient;
@@ -67,11 +61,12 @@ public class OpenClawHttpClient implements OpenClawClient {
                     .body(ChatCompletionResponse.class);
             long elapsed = System.currentTimeMillis() - startMs;
             if (response != null && response.usage() != null) {
-                log.info("OpenClaw chat ok: model={}, latencyMs={}, promptTokens={}, completionTokens={}, totalTokens={}",
+                var detail = response.normalizedUsage();
+                log.info("OpenClaw chat ok: model={}, latencyMs={}, inputTokens={}, outputTokens={}, totalTokens={}",
                         response.model(), elapsed,
-                        response.usage().promptTokens(),
-                        response.usage().completionTokens(),
-                        response.usage().totalTokens());
+                        detail != null ? detail.inputTokens() : null,
+                        detail != null ? detail.outputTokens() : null,
+                        detail != null ? detail.totalTokens() : null);
             } else {
                 log.info("OpenClaw chat ok: model={}, latencyMs={}, usage=unknown",
                         response != null ? response.model() : "n/a", elapsed);
@@ -90,6 +85,7 @@ public class OpenClawHttpClient implements OpenClawClient {
     public void chatCompletionStream(
             ChatCompletionRequest request,
             Consumer<String> onContent,
+            Consumer<TokenUsageDetail> onUsage,
             Runnable onComplete,
             Consumer<Throwable> onError) {
         long startMs = System.currentTimeMillis();
@@ -97,7 +93,8 @@ public class OpenClawHttpClient implements OpenClawClient {
                 request.model(),
                 request.messages(),
                 Boolean.TRUE,
-                request.temperature());
+                request.temperature(),
+                request.user());
         try {
             openClawRestClient.post()
                     .uri(properties.endpoint().chat())
@@ -109,7 +106,7 @@ public class OpenClawHttpClient implements OpenClawClient {
                             String body = readBody(res.getBody());
                             throw new OpenClawException(res.getStatusCode().value(), body);
                         }
-                        consumeSseStream(res.getBody(), onContent);
+                        consumeSseStream(res.getBody(), onContent, onUsage);
                         return Boolean.TRUE;
                     });
             long elapsed = System.currentTimeMillis() - startMs;
@@ -128,18 +125,13 @@ public class OpenClawHttpClient implements OpenClawClient {
     }
 
     /**
-     * 从上游 SSE 字节流中逐行解析 chunk，回调增量文本。
-     * <p>
-     * 仅消费 {@code data:} 前缀的行；遇 {@code data: [DONE]} 后立刻 break，
-     * 不再读取后续字节。单条 chunk 解析失败仅 WARN 日志后跳过，避免一行坏数据
-     * 拖死整条会话。
-     * </p>
-     *
-     * @param body      上游响应字节流
-     * @param onContent 每个 delta {@code content} 的回调
-     * @throws IOException 当底层流读取失败时抛出，由调用方转为 {@link OpenClawException}
+     * 消费 SSE 行流：增量 content 立即回调，usage 缓存在末帧或 {@code [DONE]} 时一次性回调。
      */
-    private void consumeSseStream(InputStream body, Consumer<String> onContent) throws IOException {
+    private void consumeSseStream(
+            InputStream body,
+            Consumer<String> onContent,
+            Consumer<TokenUsageDetail> onUsage) throws IOException {
+        TokenUsageDetail[] lastUsage = {null};
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(body, StandardCharsets.UTF_8))) {
             String line;
@@ -149,16 +141,25 @@ public class OpenClawHttpClient implements OpenClawClient {
                 }
                 String payload = line.substring(SSE_DATA_PREFIX.length()).trim();
                 if (SSE_DONE_TOKEN.equals(payload)) {
+                    if (lastUsage[0] != null && onUsage != null) {
+                        onUsage.accept(lastUsage[0]);
+                    }
                     return;
                 }
                 try {
                     ChatCompletionStreamChunk chunk =
                             objectMapper.readValue(payload, ChatCompletionStreamChunk.class);
                     chunk.firstDeltaContent().ifPresent(onContent);
+                    if (chunk.usage() != null) {
+                        lastUsage[0] = chunk.usage().toDetail();
+                    }
                 } catch (JsonProcessingException pe) {
                     log.warn("OpenClaw stream chunk parse failed, skip line: {}", payload);
                 }
             }
+        }
+        if (lastUsage[0] != null && onUsage != null) {
+            onUsage.accept(lastUsage[0]);
         }
     }
 

@@ -76,3 +76,20 @@ aivoice:
       - Content-Disposition
     allow-credentials: false
     max-age: 1h
+  chat:
+    title:
+      enabled: false
+      model: openclaw
+  usage:
+    pricing:
+      default-pricing:
+        input-per-million: 0.15
+        output-per-million: 0.60
+        cache-read-per-million: 0.075
+        cache-write-per-million: 0.30
+  wechat:
+    app-id: test-wx-app-id
+    app-secret: test-wx-app-secret
+  bridge-public:
+    base-url: http://test.example.com:18080
+    relay-url: ws://test.example.com:18080/api/v1/relay/bridge

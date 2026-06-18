@@ -1,5 +1,6 @@
 package com.cloudzao.aivoice.common.config;
 
+import com.cloudzao.aivoice.common.usage.UsagePricingProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +20,12 @@ import org.springframework.web.client.RestClient;
 @Slf4j
 @Configuration
 @RequiredArgsConstructor
-@EnableConfigurationProperties(OpenClawProperties.class)
+@EnableConfigurationProperties({
+        OpenClawProperties.class,
+        ChatProperties.class,
+        UsagePricingProperties.class,
+        BridgePublicProperties.class
+})
 public class OpenClawClientConfig {
 
     private final OpenClawProperties properties;

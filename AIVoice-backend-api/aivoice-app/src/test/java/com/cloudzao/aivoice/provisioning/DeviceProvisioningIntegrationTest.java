@@ -76,15 +76,16 @@ class DeviceProvisioningIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"deviceId\":\"" + deviceId + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.deviceId").value(deviceId))
-                .andExpect(jsonPath("$.userId").isNotEmpty())
-                .andExpect(jsonPath("$.apiKey").isNotEmpty())
-                .andExpect(jsonPath("$.keyPrefix").isNotEmpty())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.deviceId").value(deviceId))
+                .andExpect(jsonPath("$.data.userId").isNotEmpty())
+                .andExpect(jsonPath("$.data.apiKey").isNotEmpty())
+                .andExpect(jsonPath("$.data.keyPrefix").isNotEmpty())
                 .andReturn();
 
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-        UUID userId = UUID.fromString(body.get("userId").asText());
-        String apiKey = body.get("apiKey").asText();
+        UUID userId = UUID.fromString(body.get("data").get("userId").asText());
+        String apiKey = body.get("data").get("apiKey").asText();
 
         BridgeDevice device = deviceMapper.selectOne(
                 new LambdaQueryWrapper<BridgeDevice>().eq(BridgeDevice::getDeviceId, deviceId));
@@ -146,6 +147,6 @@ class DeviceProvisioningIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-        return UUID.fromString(body.get("userId").asText());
+        return UUID.fromString(body.get("data").get("userId").asText());
     }
 }

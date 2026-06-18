@@ -29,3 +29,11 @@ aivoice:
       # 管理员账号：用于 POST /api/v1/auth/login 拿 JWT
       username: admin
       password: CHANGE_ME
+  # 小程序 C 端 bind-and-provision（本地联调填真实 AppID/Secret）
+  wechat:
+    app-id: CHANGE_ME
+    app-secret: CHANGE_ME
+  # 拼返回给用户的 Bridge 安装命令 URL（本地可填 http://127.0.0.1:8080）
+  bridge-public:
+    base-url: http://127.0.0.1:8080
+    relay-url: ws://127.0.0.1:8080/api/v1/relay/bridge

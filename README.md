@@ -58,7 +58,7 @@ flowchart LR
 | `aivoice-agent`  | `/api/v1/agents/chat`、`/chat/stream`，OpenClaw HTTP / Relay 客户端 |
 | `aivoice-relay`  | WebSocket Hub、Bridge 协议（hello / task / chunk / done）、SSE 解析    |
 | `aivoice-bridge` | 独立可执行 jar，部署在用户本机，反向连接 Server 并转发到本机 Gateway                   |
-| `aivoice-app`    | 启动聚合：`AiVoiceApplication`、`SecurityConfig`、Spring Security 装配 |
+| `aivoice-app`    | 启动聚合：`AiVoiceApplication`、`SecurityConfig`、Spring Security 装配  |
 
 
 依赖关系：`app → user → relay → common`，`agent → relay → common`，`bridge → relay → common`。
@@ -69,7 +69,7 @@ flowchart LR
 
 - **Java 21** · Spring Boot 3.5.15 · Maven 多模块
 - **Spring Security** + JWT（管理员）+ 自定义 Filter（设备级 chat 鉴权）
-- **MyBatis-Plus 3.5.9** + **PostgreSQL 16**（schema 由运维手动执行 [`deploy/postgres/schema.sql`](deploy/postgres/schema.sql)）
+- **MyBatis-Plus 3.5.9** + **PostgreSQL 16**（schema 由运维手动执行 `[deploy/postgres/schema.sql](deploy/postgres/schema.sql)`）
 - **Spring WebFlux SSE**（流式 chat）
 - **springdoc-openapi 2.8.17**（Swagger UI 自动文档）
 
@@ -260,7 +260,7 @@ test:   测试
 ## 9. 文档
 
 - [AIVoice 后端实现说明](docs/AIVoice%20%E5%90%8E%E7%AB%AF%E5%AE%9E%E7%8E%B0%E8%AF%B4%E6%98%8E.md) — 链路、协议、迁移记录
-- [YoooClaw C·ONE 仿制产品架构设计文档](docs/YoooClaw%20C%C2%B7ONE%20%E4%BB%BF%E5%88%B6%E4%BA%A7%E5%93%81%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1%E6%96%87%E6%A1%A3.md) — 顶层架构与产品形态
+- [产品架构设计文档](docs/) — 顶层架构与产品形态
 - Swagger UI（运行时）— `<host>/swagger-ui.html`
 
 ---

@@ -1,6 +1,8 @@
 package com.cloudzao.aivoice.bridge.handler;
 
+import com.cloudzao.aivoice.bridge.service.LocalGatewayClient;
 import com.cloudzao.aivoice.common.exception.OpenClawException;
+import com.cloudzao.aivoice.common.usage.TokenUsageDetail;
 import com.cloudzao.aivoice.relay.protocol.BridgeMessage;
 import com.cloudzao.aivoice.relay.protocol.BridgeMessageType;
 import com.cloudzao.aivoice.relay.protocol.RelayMessageCodec;
@@ -11,17 +13,23 @@ import com.cloudzao.aivoice.relay.protocol.TaskErrorPayload;
 import com.cloudzao.aivoice.relay.protocol.TaskModelsPayload;
 import com.cloudzao.aivoice.relay.protocol.TaskModelsResultPayload;
 import com.cloudzao.aivoice.relay.protocol.TaskResultPayload;
-import com.cloudzao.aivoice.bridge.service.LocalGatewayClient;
+import com.cloudzao.aivoice.relay.protocol.TokenUsagePayload;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
- * 处理 Relay 下发的任务，串行执行并回传结果。
+ * 处理 Relay 经 WebSocket 下发的任务，单线程串行执行并回传结果。
+ * <p>
+ * v2.0：流式任务在 {@code TASK_DONE} 帧携带 {@link TokenUsagePayload}，避免 usage 断链。
+ *
+ * @author cloudzao
+ * @date 2026-06-17
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -34,6 +42,14 @@ public class BridgeTaskHandler {
         return t;
     });
 
+    /**
+     * 接收 TASK_CHAT / TASK_MODELS，提交到单线程 worker 异步处理。
+     *
+     * @param session  WebSocket 会话（仅用于日志）
+     * @param codec    消息编解码
+     * @param message  入站 Bridge 消息
+     * @param outbound 出站 JSON 发送回调
+     */
     public void handleMessage(WebSocketSession session, RelayMessageCodec codec, BridgeMessage message,
                              Consumer<String> outbound) {
         BridgeMessageType type = message.messageType();
@@ -70,16 +86,23 @@ public class BridgeTaskHandler {
         TaskChatPayload task = codec.payloadAs(message, TaskChatPayload.class);
         try {
             if (task.stream()) {
+                AtomicReference<TokenUsagePayload> streamUsage = new AtomicReference<>();
                 localGatewayClient.chatStream(
                         task.model(),
                         task.systemPrompt(),
                         task.message(),
                         task.temperature(),
-                        delta -> sendChunk(codec, outbound, task.taskId(), delta));
-                sendDone(codec, outbound, task.taskId(), task.model(), null);
+                        task.openclawSessionKey(),
+                        delta -> sendChunk(codec, outbound, task.taskId(), delta),
+                        detail -> streamUsage.set(TokenUsagePayload.fromDetail(detail)));
+                sendDone(codec, outbound, task.taskId(), task.model(), streamUsage.get());
             } else {
                 LocalGatewayClient.GatewayChatResult result = localGatewayClient.chatSync(
-                        task.model(), task.systemPrompt(), task.message(), task.temperature());
+                        task.model(),
+                        task.systemPrompt(),
+                        task.message(),
+                        task.temperature(),
+                        task.openclawSessionKey());
                 TaskResultPayload payload = new TaskResultPayload(
                         task.taskId(), result.model(), result.reply(), result.usage());
                 outbound.accept(codec.encode(BridgeMessage.of(BridgeMessageType.TASK_RESULT, codec.toJsonNode(payload))));
@@ -111,7 +134,7 @@ public class BridgeTaskHandler {
             Consumer<String> outbound,
             String taskId,
             String model,
-            com.cloudzao.aivoice.relay.protocol.TokenUsagePayload usage) {
+            TokenUsagePayload usage) {
         TaskDonePayload payload = new TaskDonePayload(taskId, model, usage);
         outbound.accept(codec.encode(BridgeMessage.of(BridgeMessageType.TASK_DONE, codec.toJsonNode(payload))));
     }

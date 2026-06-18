@@ -103,6 +103,25 @@ aivoice:
       username: ${AIVOICE_ADMIN_USERNAME:admin}
       # 敏感：仓库不留默认值
       password: ${AIVOICE_ADMIN_PASSWORD}
+  chat:
+    title:
+      enabled: false
+      model: openclaw
+  usage:
+    pricing:
+      default-pricing:
+        input-per-million: 0.15
+        output-per-million: 0.60
+        cache-read-per-million: 0.075
+        cache-write-per-million: 0.30
+  # 小程序 C 端 bind-and-provision：微信 code2session
+  wechat:
+    app-id: ${WECHAT_APP_ID:}
+    app-secret: ${WECHAT_APP_SECRET:}
+  # C 端返回 Bridge 安装命令用的公网地址
+  bridge-public:
+    base-url: ${AIVOICE_BRIDGE_PUBLIC_BASE_URL:http://47.83.8.169:18080}
+    relay-url: ${AIVOICE_BRIDGE_PUBLIC_RELAY_URL:ws://47.83.8.169:18080/api/v1/relay/bridge}
 
 management:
   endpoints:

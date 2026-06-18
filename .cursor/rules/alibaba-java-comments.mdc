@@ -1,0 +1,82 @@
+---
+description: 阿里巴巴 Java 开发手册注释规范；凡新增/修改 Java 代码必须写 Javadoc 与必要行内注释
+globs: AIVoice-backend-api/**/*.java
+alwaysApply: true
+---
+
+# 阿里巴巴 Java 注释规范（强制）
+
+凡在本仓库 **新增或修改** `AIVoice-backend-api/**/*.java` 时，**必须**按《阿里巴巴 Java 开发手册》注释规约补充/更新注释。不得提交无注释的 public 类与 public/protected 方法。
+
+## 必须写注释的范围
+
+| 位置 | 要求 |
+|------|------|
+| **类 / 接口 / enum** | 类级 Javadoc：一句话说明职责；复杂类补充设计要点 |
+| **public / protected 方法** | 完整 Javadoc：`@param`、`@return`（void 可省略）、`@throws`（若会抛受检或业务异常） |
+| **public 字段 / record 组件** | 说明业务含义；Swagger `@Schema` 与 Javadoc 二选一或并存，但语义须一致 |
+| **复杂分支 / 非显而易见逻辑** | 行内注释说明 **为什么（why）**，禁止复述代码（禁止 `i++ // i 加 1`） |
+| **常量** | `static final` 业务常量须注释用途与单位 |
+
+## 类级 Javadoc 模板
+
+```java
+/**
+ * 聊天业务编排：解析会话、调用 OpenClaw、落库 turn 用量。
+ * <p>
+ * v2.0 隐私架构：云不存正文，多轮上下文由 OpenClaw session key 维护。
+ *
+ * @author cloudzao
+ * @date 2026-06-17
+ */
+@Service
+public class ChatService {
+```
+
+- `@author`：与项目惯例一致，默认 `cloudzao` 或实际作者
+- `@date`：首次创建或重大重构日期（`yyyy-MM-dd`）
+- 接口同理；`record` DTO 在类注释说明用途与 JSON 字段约定
+
+## 方法 Javadoc 模板
+
+```java
+/**
+ * 按设备 ID 汇总当日已完成 turn 的 Token 用量。
+ *
+ * @param deviceId 外部设备 ID，与请求头 {@code X-Device-Id} 一致；为空返回全 null 汇总
+ * @return 六项用量明细；无数据时各字段为 null 或 0
+ */
+public TokenUsageDetail summarizeToday(String deviceId) {
+```
+
+- 参数名与源码一致；`null`、空串、边界行为写清楚
+- 抛 `IllegalArgumentException` / `OpenClawException` 等须在 `@throws` 说明触发条件
+
+## 字段注释
+
+```java
+/** OpenClaw 路由键，格式固定 {@code aivoice:conv:{conversationId}} */
+private String openclawSessionKey;
+```
+
+## 禁止事项（阿里规约）
+
+- 禁止无意义的注释、过时注释、与代码矛盾的注释
+- 禁止注释掉的废弃代码块（应删除，历史由 Git 保留）
+- 禁止在 Javadoc 里写实现细节堆砌；一句话能说清则一句
+- 禁止只为通过检查而写空洞注释（如 `/** 获取 id */ getId()`）
+
+## 与本次改动的关系（铁律）
+
+1. **新增文件**：类 + 全部 public/protected 成员必须有 Javadoc 后再提交
+2. **修改文件**：本次触及的类/方法若缺注释，**顺带补全**（不强制全文扫库，但不得留下本次新增的无注释 public API）
+3. **删除/重命名**：同步更新 Javadoc 与文档中的类名、端点说明
+4. **测试类**：`@DisplayName` 或类注释说明测什么；复杂 given/when/then 可加简短行内注释
+
+## 自检清单（改完 Java 必过）
+
+- [ ] 新增/修改的 public 类有类级 Javadoc
+- [ ] 新增/修改的 public/protected 方法有 `@param` / `@return` / `@throws`
+- [ ] 非平凡业务逻辑有 why 注释
+- [ ] 注释为简体中文（与现有后端风格一致）
+- [ ] 未引入废话注释或过期描述

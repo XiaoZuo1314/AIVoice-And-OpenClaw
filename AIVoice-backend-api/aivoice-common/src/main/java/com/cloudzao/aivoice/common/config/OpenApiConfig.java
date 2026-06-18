@@ -60,7 +60,7 @@ public class OpenApiConfig {
                         AIVoice 后端 REST API 文档（MVP 阶段一）。
 
                         - 链路：客户端 → Spring Boot 业务后端 → 本地 OpenClaw Gateway → LLM
-                        - 错误响应统一使用 RFC 7807 `application/problem+json`
+                        - 错误响应统一使用 `{code, message, data}` JSON 信封（HTTP 状态码与 code 一致）
                         - 所有接口前缀：`/api/v1`
                         """)
                 .version("v1.0")

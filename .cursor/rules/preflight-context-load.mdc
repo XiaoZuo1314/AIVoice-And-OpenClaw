@@ -1,0 +1,115 @@
+---
+description: 代码改动的前置阅读 + 收尾文档同步铁律（rules / skills / 前后端技术文档）
+alwaysApply: true
+---
+
+# 代码改动的前置阅读 + 收尾文档同步铁律
+
+每一次代码改动都由两段流程组成，**任何一段都不能省**：
+
+1. **动手前**（§1~§4）：按序读完 rules / skills / 后端技术文档
+2. **代码写完后**（§5）：把改动反向同步回技术文档，让文档与代码永远一致
+
+---
+
+## A. 改代码前 —— 前置阅读
+
+在**修改任何代码**（包括新增文件、编辑文件、删除文件）之前，必须按顺序完成下列阅读，**不得跳步**：
+
+## 1. 阅读全部 Cursor Rules
+
+读取本目录 `.cursor/rules/` 下的所有 `.mdc` 文件，确保理解项目约定：
+
+```
+.cursor/rules/*.mdc
+AIVoice-backend-api/.cursor/rules/*.mdc        # 若存在
+AIVoice-frontend/.cursor/rules/*.mdc           # 若存在
+```
+
+**改 Java 时额外牢记**：`alibaba-java-comments.mdc` —— 新增/修改的类与 public 方法必须写阿里巴巴风格 Javadoc（`@param` / `@return` / `@throws`），复杂逻辑加 why 注释。
+
+## 2. 阅读相关 Skills
+
+根据当前任务类型，读取对应的 SKILL.md。`<available_skills>` 系统块里给出的 `fullPath` 是权威路径，
+直接用 Read 工具读取，**不要凭印象使用** skill。
+
+## 3. 阅读后端实现说明文档（改后端时必读）
+
+只要改动涉及 `AIVoice-backend-api/`（Java 代码、`pom.xml`、`application.yaml`、`deploy/` 脚本、
+数据库 schema 等），**必须先读**：
+
+- `AIVoice-backend-api/docs/AIVoice 后端实现说明.md`
+
+该文档是后端唯一权威信源。如果文档与代码不一致，**先修文档后改代码**，不允许"先改了再说"。
+
+## 4. 完成阅读后才能动手
+
+- 如果上述任何一项内容因路径变化、文件被删等原因读不到，**先在回复中说明**，等用户确认后再继续
+- 读完后简要复述本次任务涉及的关键约束（一句话即可），然后再调用编辑工具
+- 仅"询问类"对话（不改代码）不受本规则约束
+
+---
+
+## B. 代码写完后 —— 同步技术文档
+
+## 5. 改完代码必须及时更新对应项目的技术文档
+
+代码与文档**必须保持一致**，"先合代码、文档下次再补"是禁止的。
+
+### 5.1 后端（`AIVoice-backend-api/`）
+
+只要本次改动涉及后端，**在同一次会话内**就要把变更反向同步到：
+
+- `AIVoice-backend-api/docs/AIVoice 后端实现说明.md`
+
+需要同步的典型场景：
+
+| 改动 | 至少要更新文档的哪一节 |
+| --- | --- |
+| 新增 / 重命名 / 删除模块 | §2.1 目录树、§2.2 模块依赖图、§2.3 演进准则 |
+| 新增子包或核心类（controller / service / filter / config 等） | §3 对应小节 |
+| 修改 `application.yaml` 配置项 | §4 对应小节的配置表 |
+| 新增 / 修改 REST / SSE / WebSocket 端点 | §6 接口契约（请求体、响应、错误码、curl 示例） |
+| 修改 `deploy/postgres/schema.sql` | §3.5 持久化层 + §4.1 PostgreSQL 数据源；同步改 `aivoice-app/src/test/resources/schema.sql` |
+| 新增 / 修改单元 / 集成测试 | §7 单元 / 集成测试 |
+| 鉴权链路、Bridge 协议、Heartbeat 等机制变化 | §2.4、§3.4、§6.8 |
+| 部署脚本 / env 模板 / 一键安装变化 | §5 启动与运行 |
+
+每次同步完文档，在 §9 文档维护的"变更记录"末尾**追加一条**：
+
+```
+> - YYYY-MM-DD vX.Y 一句话概述：影响的模块/端点/配置项
+```
+
+版本号按"小修补 +0.1（如 v1.7 → v1.8）"递增；只改 typo / 措辞用同一版本号不递增。
+
+### 5.2 前端（`AIVoice-frontend/`）
+
+**当前暂未建立前端技术文档，本节暂时不适用**。
+
+一旦前端文档（建议放在 `AIVoice-frontend/docs/AIVoice 前端实现说明.md`）建立后，本规则必须等价补全：
+凡是涉及 `AIVoice-frontend/` 的代码改动，都要同步更新该文档对应章节。
+
+> **提醒用户的时机**：在我完成第一次涉及前端的较大功能时，主动提醒"建议建立前端实现说明文档"，
+> 而不是悄悄跳过。
+
+### 5.3 收尾自检
+
+代码改完、文档同步后，在回复用户前自检：
+
+- [ ] 本次新增 / 修改的端点、配置项、表字段、模块，都在后端文档中能找到
+- [ ] 文档示例（curl / yaml / java 片段）与最新代码一致
+- [ ] §9 changelog 已追加一行
+- [ ] 如果改了 schema：`deploy/postgres/schema.sql` + `aivoice-app/src/test/resources/schema.sql` 两处都改了
+
+---
+
+## 反面教材
+
+- ❌ 跳过 SKILL.md 直接照着记忆里的描述使用某个 skill
+- ❌ 改 `application.yaml` 配置项时没看后端文档 §4，导致命名风格与既有项不一致
+- ❌ 改数据库 schema 时只动了 `deploy/postgres/schema.sql`，没同步 `aivoice-app/src/test/resources/schema.sql`
+- ❌ 创建新模块时没看后端文档 §2.3"模块演进准则"，把业务代码塞进了 `aivoice-common`
+- ❌ 写完一个新 REST 端点就回复用户"实现完成"，但后端文档 §6 还停留在旧端点列表
+- ❌ 把 `aivoice.user.chat-auth-enabled` 改了默认值，但 §4.4 配置表里的默认值仍是旧值
+- ❌ 给前端加了重要新功能（例如鉴权登录页 / 状态管理重构）后，没提醒用户"该建前端文档了"

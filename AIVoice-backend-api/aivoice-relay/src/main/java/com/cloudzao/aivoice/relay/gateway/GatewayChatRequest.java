@@ -12,6 +12,7 @@ public record GatewayChatRequest(
         String model,
         List<GatewayChatMessage> messages,
         Boolean stream,
-        Double temperature
+        Double temperature,
+        String user
 ) {
 }

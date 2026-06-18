@@ -21,11 +21,25 @@ public class AivoiceUser {
 
     private String displayName;
 
+    private String wechatOpenid;
+
+    private String wechatUnionid;
+
     private LocalDateTime createdAt;
 
     public AivoiceUser(String displayName) {
         this.id = UUID.randomUUID();
         this.displayName = displayName;
         this.createdAt = LocalDateTime.now();
+    }
+
+    public static AivoiceUser forWeChatUser(String openid, String unionid) {
+        AivoiceUser user = new AivoiceUser();
+        user.id = UUID.randomUUID();
+        user.displayName = "wx-" + openid.substring(0, Math.min(8, openid.length()));
+        user.wechatOpenid = openid;
+        user.wechatUnionid = unionid;
+        user.createdAt = LocalDateTime.now();
+        return user;
     }
 }
